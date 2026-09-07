@@ -416,7 +416,6 @@ export function buildLocalAudiobookIndex(options: LocalAudiobookScanOptions): Au
     }
     const audioEntries = entries.filter((entry) => entry.isFile() && AUDIO_EXTENSIONS.has(path.extname(entry.name).toLowerCase()));
     if (audioEntries.length > 0) {
-      const relativePath = path.relative(root, current);
       const sourceName = path.basename(current);
       const identity = parseTitleAuthor(sourceName);
       items.push({

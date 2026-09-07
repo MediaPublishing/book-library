@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { BookRecord } from "./types";
-import { assignCatalogFileNames, catalogFileName } from "./catalog";
+import { assignCatalogFileNames } from "./catalog";
 import { isBookLibraryOwnedMarkdown } from "./generated-note";
 
 export interface CatalogPathReplacement {

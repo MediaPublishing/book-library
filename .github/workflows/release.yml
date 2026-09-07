@@ -29,11 +29,12 @@ jobs:
           test "v$VERSION" = "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npx --yes html-validate@9.7.1 site/index.html
+      - run: npm run lint
       - run: npm test -- --run
-      - run: npm run typecheck
       - run: npm run build
       - run: npm run package:release
-      - run: git diff --exit-code -- site/download
+      - run: npm run check:submission
+      - run: test -z "$(git status --porcelain --untracked-files=all -- site/download)"
       - name: Create or update GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,10 +43,13 @@ jobs:
           VERSION="${TAG#v}"
           ZIP="site/download/book-library-${VERSION}.zip"
           CHECKSUMS="site/download/${VERSION}/SHA256SUMS.txt"
+          MAIN="site/download/${VERSION}/main.js"
+          MANIFEST="site/download/${VERSION}/manifest.json"
+          STYLES="site/download/${VERSION}/styles.css"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ZIP" "$CHECKSUMS" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "$MAIN" "$MANIFEST" "$STYLES" "$ZIP" "$CHECKSUMS" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" "$ZIP" "$CHECKSUMS" \
+            gh release create "$TAG" "$MAIN" "$MANIFEST" "$STYLES" "$ZIP" "$CHECKSUMS" \
               --verify-tag \
               --generate-notes \
               --title "Book Library $TAG" \

@@ -174,7 +174,7 @@ export async function sliceCoverSheet(
       img.onerror = () => reject(new Error("Cover-Sheet konnte nicht geladen werden."));
       img.src = url;
     });
-    const canvas = document.createElement("canvas");
+    const canvas = createEl("canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas-Kontext nicht verfügbar.");
     const results: Buffer[] = [];

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.7.9 - 2026-09-07
+
+### Changed
+
+- Prepare the public repository for Obsidian community-plugin review with official linting, a reproducible submission check, and complete GitHub release assets.
+- Use the vault's configured Obsidian settings directory instead of assuming `.obsidian`.
+- Raise the minimum supported Obsidian version to 1.7.2, matching the APIs used by the plugin.
+- Document outside-vault access, optional network and payment flows, and the next semantic retrieval milestones.
+
+### Breaking
+
+- Command IDs no longer repeat the plugin ID. Existing custom hotkeys for the affected commands must be assigned once again after updating.
+
+### Fixed
+
+- Remove plugin-name duplication from command IDs and preserve the user's library-view placement when the plugin unloads.
+- Remove private demo markers, activation log files and the hard-coded single-author enrichment pilot from the production plugin.
+- Avoid a load-more crash when the expected first newly inserted card is missing.
+
+## 0.7.8 - 2026-09-01
+
+### Added
+
+- Add local semantic ranking for books and audiobooks without an external embedding service.
+- Generate controlled wiki cross-references from existing catalog entries and retain only approved book targets.
+
+### Changed
+
+- Explain the strong signals behind related-book matches and keep metadata-only books eligible for local wiki generation.
+
+## 0.7.7 - 2026-08-31
+
+### Changed
+
+- Bring audiobook cards, catalog notes and detail views to the same information hierarchy as ebooks.
+- Reuse strongly matched book metadata, ratings, categories and author profiles for audiobook details.
+
+### Fixed
+
+- Keep the complete audiobook detail view visible at the compact reference viewport without horizontal or vertical dialog scrollbars.
+
 ## 0.7.6 - 2026-08-30
 
 ### Changed

@@ -4,7 +4,7 @@ import { catalogFileName, catalogLinkTarget } from "./catalog";
 import type { Language } from "./i18n";
 import type { AuthorSourceRecord, BookRecord } from "./types";
 import { humanizeSource, normalizeDisplayText, slugify } from "./util";
-import { authorProfileId, authorProfileLink } from "./author-id";
+import { authorProfileId } from "./author-id";
 import {
   BOOK_LIBRARY_GENERATED_MARKER,
   BOOK_LIBRARY_MANAGED_END,

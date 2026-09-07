@@ -73,7 +73,12 @@ export async function enrichAudiobookRecord(
   try {
     const merged = applyAudiobookMetadata(record, fetched);
     if (!merged.cover && options.coversDir && provider.downloadCover) {
-      const cover = await persistAudiobookCover(record.id, fetched, provider.downloadCover, options.coversDir);
+      const cover = await persistAudiobookCover(
+        record.id,
+        fetched,
+        provider.downloadCover.bind(provider),
+        options.coversDir,
+      );
       if (cover) merged.cover = cover;
     }
     return merged;

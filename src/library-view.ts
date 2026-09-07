@@ -1,4 +1,4 @@
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type BookLibrary from "./main";
 import { MediaDetailModal } from "./media-detail-modal";
 import {
@@ -7,7 +7,6 @@ import {
   normalizeLibraryUiState,
   resetLibraryFilters,
   type LibraryMode,
-  type LibraryFormatFilter,
   type LibraryUiState,
 } from "./library-ui-state";
 import { colorForString, formatBytes, initials, normalizeDisplayText, type SortKey } from "./util";
@@ -15,6 +14,12 @@ import type { AudiobookRecord, BookRecord } from "./types";
 import { prepareAudiobookLibraryResults, prepareBookLibraryResults } from "./library-search";
 
 export const BOOK_LIBRARY_VIEW = "book-library-view";
+
+export function focusFirstInteractiveChild(firstNewCard: Element | undefined): void {
+  if (!firstNewCard) return;
+  if (!firstNewCard.instanceOf(HTMLElement)) return;
+  firstNewCard.querySelector<HTMLElement>("button, a, [tabindex]:not([tabindex='-1'])")?.focus();
+}
 
 export class BookLibraryView extends ItemView {
   private plugin: BookLibrary;
@@ -137,7 +142,7 @@ export class BookLibraryView extends ItemView {
     });
 
     const sortGroup = toolbar.createDiv({ cls: "book-library-sort" });
-    sortGroup.createEl("span", { text: this.plugin.t("view.sortLabel"), cls: "book-library-sort-label" });
+    sortGroup.createSpan({ text: this.plugin.t("view.sortLabel"), cls: "book-library-sort-label" });
     const sortSelect = sortGroup.createEl("select", { cls: "book-library-sort-select" });
     const sortOptions: Array<{ key: SortKey; label: string }> = [
       { key: "title", label: this.plugin.t("view.sortTitle") },
@@ -275,7 +280,7 @@ export class BookLibraryView extends ItemView {
         this.selectedTag = this.selectedTag === tag ? "" : tag;
         this.visibleLimit = 300;
         this.persistUiState();
-        this.render();
+        void this.render();
       });
     }
     return container;
@@ -396,7 +401,7 @@ export class BookLibraryView extends ItemView {
       || (pending.fallbackSelector ? this.rootEl.querySelector<HTMLElement>(pending.fallbackSelector) : null);
     if (!target) return;
     target.focus();
-    if (target instanceof HTMLInputElement && typeof pending.selectionStart === "number" && typeof pending.selectionEnd === "number") {
+    if (target.instanceOf(HTMLInputElement) && typeof pending.selectionStart === "number" && typeof pending.selectionEnd === "number") {
       target.setSelectionRange(pending.selectionStart, pending.selectionEnd);
     }
   }
@@ -479,8 +484,8 @@ export class BookLibraryView extends ItemView {
       if (books.length > visible.length) {
         this.createLoadMoreButton(grid, books.length, false);
       }
-    } catch (error) {
-      this.plugin.logDebug(`renderBooks:error=${String(error).slice(0, 400)}`);
+    } catch {
+      new Notice(this.plugin.t("notice.openFileFailed", { title: this.plugin.t("view.books") }));
     }
   }
 
@@ -519,8 +524,8 @@ export class BookLibraryView extends ItemView {
       if (audiobooks.length > visible.length) {
         this.createLoadMoreButton(grid, audiobooks.length, true);
       }
-    } catch (error) {
-      this.plugin.logDebug("renderAudiobooks:error=" + String(error).slice(0, 400));
+    } catch {
+      new Notice(this.plugin.t("notice.openFileFailed", { title: this.plugin.t("view.audiobooks") }));
     }
   }
 
@@ -549,8 +554,8 @@ export class BookLibraryView extends ItemView {
       renderPlaceholder();
     }
     const meta = card.createDiv({ cls: "book-library-card-meta" });
-    meta.createEl("div", { text: bookTitle, cls: "book-library-card-title" });
-    meta.createEl("div", {
+    meta.createDiv({ text: bookTitle, cls: "book-library-card-title" });
+    meta.createDiv({
       text: normalizeDisplayText(book.author) || this.plugin.t("view.unknownAuthor"),
       cls: "book-library-card-author",
     });
@@ -616,10 +621,7 @@ export class BookLibraryView extends ItemView {
         }
       }
       if (this.visibleLimit < totalCount) this.createLoadMoreButton(grid, totalCount, audiobooks);
-      const firstNewCard = grid.children[insertionIndex];
-      if (firstNewCard instanceof HTMLElement) {
-        firstNewCard.querySelector<HTMLElement>("button, a, [tabindex]:not([tabindex='-1'])")?.focus();
-      }
+      focusFirstInteractiveChild(grid.children[insertionIndex]);
     });
   }
 
@@ -656,8 +658,8 @@ export class BookLibraryView extends ItemView {
     }
     const meta = card.createDiv({ cls: "book-library-card-meta" });
     const audiobookTitle = normalizeDisplayText(audiobook.title);
-    meta.createEl("div", { text: audiobookTitle, cls: "book-library-card-title" });
-    meta.createEl("div", {
+    meta.createDiv({ text: audiobookTitle, cls: "book-library-card-title" });
+    meta.createDiv({
       text: normalizeDisplayText(audiobook.author) || this.plugin.t("view.unknownAuthor"),
       cls: "book-library-card-author",
     });
@@ -676,7 +678,7 @@ export class BookLibraryView extends ItemView {
   }
 
   private openBookNote(book: BookRecord): void {
-    this.plugin.openBookNote(book);
+    void this.plugin.openBookNote(book);
   }
 
   private renderAudiobookActions(card: HTMLElement, audiobook: AudiobookRecord): void {

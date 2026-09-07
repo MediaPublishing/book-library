@@ -149,8 +149,8 @@ describe("semantic search", () => {
   });
 
   it("returns pairwise shared-field evidence for related records", () => {
-    const left = book({ title: "AI Strategy", author: "Reto Stuber", themes: ["Automation", "Leadership"] } as Partial<BookRecord>);
-    const right = audiobook({ title: "Practical Automation", author: "Reto Stuber", category: ["Business", "Leadership"] });
+    const left = book({ title: "AI Strategy", author: "Ada Lovelace", themes: ["Automation", "Leadership"] } as Partial<BookRecord>);
+    const right = audiobook({ title: "Practical Automation", author: "Ada Lovelace", category: ["Business", "Leadership"] });
     const similarity = calculateSemanticSimilarity(left, right);
     const evidence = getSemanticLinkEvidence(left, right);
 

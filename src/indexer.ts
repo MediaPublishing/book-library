@@ -20,7 +20,7 @@ import {
   type ScanOptions,
   type ScanProgress,
 } from "./types";
-import { translate, type Language } from "./i18n";
+import type { Language } from "./i18n";
 
 export interface IndexCache {
   version: number;
@@ -601,10 +601,6 @@ function normalizeAuthorSources(values: unknown[]): AuthorSourceRecord[] {
       : [];
     return [{ ...base, kind: value.kind, ...(text ? { text } : {}), ...(works.length ? { works } : {}) }];
   });
-}
-
-function quote(value: string): string {
-  return JSON.stringify(value);
 }
 
 function unquote(value: string): string {

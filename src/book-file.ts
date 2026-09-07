@@ -37,3 +37,15 @@ export function resolveContainedPath(outputRoot: string, relativePath: string): 
   }
   return resolvedCandidate;
 }
+
+/** Resolves a user-configured vault directory without permitting vault escape. */
+export function resolveVaultRelativePath(vaultPath: string, configuredPath: string): string | null {
+  const root = vaultPath.trim();
+  const candidate = configuredPath.trim();
+  if (!root || !candidate || path.isAbsolute(candidate)) return null;
+  const resolvedRoot = path.resolve(root);
+  const resolvedCandidate = path.resolve(resolvedRoot, candidate);
+  const relative = path.relative(resolvedRoot, resolvedCandidate);
+  if (relative.startsWith(".." + path.sep) || relative === ".." || path.isAbsolute(relative)) return null;
+  return resolvedCandidate;
+}

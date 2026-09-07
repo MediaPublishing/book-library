@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { focusFirstInteractiveChild } from "../src/library-view";
 
 const source = fs.readFileSync(path.resolve(__dirname, "../src/library-view.ts"), "utf8");
 
@@ -35,5 +36,9 @@ describe("library view accessibility and filter states", () => {
     expect(source).toMatch(/private restoreFocus\(/);
     expect(source).toMatch(/data-empty-state.*filtered/s);
     expect(source).toMatch(/this\.plugin\.t\("view\.stats", \{ count: 0, total: allBooks\.length \}\)/);
+  });
+
+  it("does not access DOM helpers when no newly loaded card exists", () => {
+    expect(() => focusFirstInteractiveChild(undefined)).not.toThrow();
   });
 });

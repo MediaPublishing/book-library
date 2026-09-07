@@ -1,12 +1,10 @@
 import {
-  App,
-  Modal,
   Notice,
   Plugin,
   Platform,
   MarkdownView,
   TFile,
-  TFolder,
+  FileSystemAdapter,
   requestUrl,
 } from "obsidian";
 import * as fs from "fs";
@@ -62,10 +60,9 @@ import { writeAuthorProfiles, writeAuthorProfilesDetailed } from "./authors";
 import { authorProfileId, authorProfileLink } from "./author-id";
 import { collapseGeneratedNoteProperties, isGeneratedCatalogNote } from "./catalog-properties";
 import { isBookLibraryOwnedMarkdown, resolveGeneratedNoteTarget } from "./generated-note";
-import { applyFetchedMetadata, applyMichaelHudsonPilotIdentity, isMichaelHudsonPilotBook } from "./enrichment";
 import { isValidHttpUrl } from "./util";
 import { backfillMissingCovers } from "./cover-backfill";
-import { resolveBookFilePath, resolveBookFolderPath, resolveContainedPath } from "./book-file";
+import { resolveBookFilePath, resolveBookFolderPath, resolveContainedPath, resolveVaultRelativePath } from "./book-file";
 import { DEFAULT_SETTINGS, CATALOG_VERSION, type AudiobookIndex, type AudiobookRecord, type BookIndex, type BookRecord, type LibrarySettings, type ManualAudiobookInput } from "./types";
 import {
   detectSystemLanguage,
@@ -101,37 +98,13 @@ export default class BookLibrary extends Plugin {
         });
     }));
 
-    // Test-/Demo-Hook: Liegt die Datei "auto-open" im Plugin-Ordner, öffnet
-    // das Plugin die Book-Library-View direkt nach dem Laden. Für reguläre
-    // Installationen existiert diese Datei nicht.
-    const pluginDir = path.join(this.resolveVaultPath(".obsidian"), "plugins", this.manifest.id);
-    const autoOpenMarker = path.join(pluginDir, "auto-open");
-    if (fs.existsSync(autoOpenMarker)) {
-      try {
-        fs.writeFileSync(path.join(pluginDir, "onload.log"), `loaded ${new Date().toISOString()}\n`, "utf8");
-      } catch {
-        // Log ist nur für den Client-Test gedacht.
-      }
-      this.app.workspace.onLayoutReady(() => {
-        void this.activateView();
-      });
-    }
-    const autoScanMarker = path.join(pluginDir, "auto-scan");
-    if (fs.existsSync(autoScanMarker)) {
-      this.app.workspace.onLayoutReady(() => {
-        setTimeout(() => {
-          void this.scanLibrary().then(() => this.refreshView());
-        }, 800);
-      });
-    }
-
     this.addCommand({
-      id: "open-book-library",
+      id: "open-library",
       name: this.t("command.openLibrary"),
       callback: () => this.activateView(),
     });
     this.addCommand({
-      id: "setup-book-library",
+      id: "setup-library",
       name: this.t("command.setup"),
       callback: () => new SetupWizardModal(this.app, this).open(),
     });
@@ -148,14 +121,14 @@ export default class BookLibrary extends Plugin {
       },
     });
     this.addCommand({
-      id: "scan-book-library",
+      id: "scan-library",
       name: this.t("command.scan"),
       callback: async () => {
         await this.scanLibrary();
       },
     });
     this.addCommand({
-      id: "scan-audiobook-library",
+      id: "scan-audiobooks",
       name: this.t("command.scanAudiobooks"),
       callback: async () => {
         await this.scanAudiobooks();
@@ -203,15 +176,6 @@ export default class BookLibrary extends Plugin {
         await this.reRenderCatalog();
       },
     });
-    if (fs.existsSync(path.join(pluginDir, "enable-enrichment-pilot"))) {
-      this.addCommand({
-        id: "enrich-michael-hudson-pilot",
-        name: this.language === "de" ? "Michael-Hudson-Pilot anreichern" : "Enrich Michael Hudson pilot",
-        callback: async () => {
-          await this.enrichMichaelHudsonPilot();
-        },
-      });
-    }
     this.addCommand({
       id: "open-plugin-folder",
       name: this.t("command.openPluginFolder"),
@@ -228,26 +192,20 @@ export default class BookLibrary extends Plugin {
 
   onunload(): void {
     this.propertiesCollapsedThisSession.clear();
-    this.app.workspace.detachLeavesOfType(BOOK_LIBRARY_VIEW);
   }
 
   async activateView(): Promise<void> {
     try {
-      this.logDebug("activate:start");
       const existing = this.app.workspace.getLeavesOfType(BOOK_LIBRARY_VIEW)[0];
       const leaf = existing ?? this.app.workspace.getLeaf("tab");
       if (!leaf) {
         new Notice(this.t("notice.noLeaf"));
-        this.logDebug("activate:no-leaf");
         return;
       }
-      this.logDebug(`activate:leaf=${leaf.getViewState()?.type ?? "?"}`);
       await leaf.setViewState({ type: BOOK_LIBRARY_VIEW, active: true });
-      this.logDebug("activate:setViewState-ok");
-      this.app.workspace.revealLeaf(leaf);
-      this.logDebug("activate:reveal-ok");
-    } catch (error) {
-      this.logDebug(`activate:error=${String(error).slice(0, 200)}`);
+      await this.app.workspace.revealLeaf(leaf);
+    } catch {
+      new Notice(this.t("notice.openFileFailed", { title: this.t("view.title") }));
     }
   }
 
@@ -277,15 +235,6 @@ export default class BookLibrary extends Plugin {
 
   openSetupWizard(): void {
     new SetupWizardModal(this.app, this).open();
-  }
-
-  logDebug(message: string): void {
-    try {
-      const pluginDir = path.join(this.resolveVaultPath(".obsidian"), "plugins", this.manifest.id);
-      fs.appendFileSync(path.join(pluginDir, "onload.log"), `${new Date().toISOString()} ${message}\n`, "utf8");
-    } catch {
-      // Log ist nur für den Client-Test gedacht.
-    }
   }
 
   getBooks(): BookRecord[] {
@@ -437,7 +386,7 @@ export default class BookLibrary extends Plugin {
 
   async openPluginFolder(): Promise<void> {
     await this.openLocalDirectory(path.join(
-      this.resolveVaultPath(".obsidian"),
+      this.resolveVaultPath(this.app.vault.configDir),
       "plugins",
       this.manifest.id
     ), "Book Library");
@@ -467,10 +416,8 @@ export default class BookLibrary extends Plugin {
   async openAudiobookSource(audiobook: AudiobookRecord): Promise<void> {
     const storagePath = (audiobook.storagePath || audiobook.legacyPrivatePath || "").trim();
     if (storagePath) {
-      const localTarget = path.isAbsolute(storagePath)
-        ? path.normalize(storagePath)
-        : path.resolve(this.settings.audiobookLibraryPath, storagePath);
-      if (fs.existsSync(localTarget)) {
+      const localTarget = resolveBookFilePath(this.settings.audiobookLibraryPath, storagePath);
+      if (localTarget && fs.existsSync(localTarget)) {
         try {
           const electron = (window as unknown as {
             require?: (moduleName: string) => { shell?: { openPath: (filePath: string) => Promise<string> } };
@@ -681,7 +628,6 @@ export default class BookLibrary extends Plugin {
       return completed;
     } catch (error) {
       new Notice(this.t("notice.openFileFailed", { title: "Audiobooks" }));
-      this.logDebug(`scanAudiobooks:error=${String(error).slice(0, 400)}`);
       const failed: SetupScanResult = {
         status: "failed",
         error: error instanceof Error ? error.message : String(error),
@@ -739,7 +685,7 @@ export default class BookLibrary extends Plugin {
         book.markdownPath = `${this.settings.markdownDir}/${path.relative(outputDir, result.outputPath).split(path.sep).join("/")}`;
         await this.updateCatalogRecord(book);
         new Notice(this.t("notice.converted", { title: book.title }));
-      } catch (error) {
+      } catch {
         new Notice(this.t("notice.convertFailed", { title: book.title }));
       }
     }
@@ -750,7 +696,7 @@ export default class BookLibrary extends Plugin {
   async generateNextWikis(): Promise<void> {
     if (!this.isPro()) {
       new Notice(this.t("notice.wikiPro"));
-      this.startUpgrade();
+      void this.startUpgrade();
       return;
     }
     if (!Platform.isDesktopApp) {
@@ -945,7 +891,6 @@ export default class BookLibrary extends Plugin {
     this.saveIndexToDisk();
     let added = 0;
     let failed = 0;
-    let costCents = 0;
     const manifestDir = path.join(catalogDir, "ai-cover-batches");
     fs.mkdirSync(manifestDir, { recursive: true });
     for (let offset = 0; offset < processable.length; offset += batchSize) {
@@ -965,7 +910,6 @@ export default class BookLibrary extends Plugin {
           },
           prompt
         );
-        costCents += sheet.costCents;
         manifest.status = "generated";
         fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
         const tiles = await sliceCoverSheet(sheet.buffer, AI_COVER_GRID.cols, AI_COVER_GRID.rows);
@@ -1081,63 +1025,6 @@ export default class BookLibrary extends Plugin {
     }
     new Notice(this.t("notice.rerenderDone", { count }));
     await this.refreshView();
-  }
-
-  async enrichMichaelHudsonPilot(): Promise<void> {
-    if (!Platform.isDesktopApp) {
-      new Notice(this.t("notice.desktopOnly"));
-      return;
-    }
-    const candidates = this.getBooks().filter(isMichaelHudsonPilotBook).slice(0, 2);
-    if (candidates.length === 0) {
-      new Notice(this.language === "de" ? "Keine Michael-Hudson-Pilotbücher gefunden." : "No Michael Hudson pilot books found.");
-      return;
-    }
-    const provider = new MetadataProvider((url) =>
-      requestUrl({ url, throw: false }).then((res) => ({ status: res.status, text: res.text, arrayBuffer: res.arrayBuffer }))
-    );
-    const settled = await Promise.allSettled(candidates.map(async (book) => {
-      const fetched = book.isbn
-        ? await provider.fetchByIsbn(book.isbn, book.language)
-        : await provider.fetchByTitleAuthor(book.title, book.author, book.language);
-      return {
-        hash: book.hash,
-        record: fetched
-          ? applyFetchedMetadata(book, fetched)
-          : applyMichaelHudsonPilotIdentity({ ...book, enrichmentState: "partial" }),
-      };
-    }));
-    const results = settled.map((result, index) => result.status === "fulfilled"
-      ? result.value
-      : {
-        hash: candidates[index].hash,
-        record: { ...candidates[index], enrichmentState: "failed" as const },
-      });
-    for (const result of results) {
-      this.index.entries[result.hash] = result.record;
-    }
-    const pilotAuthorIds = new Set(results.map((result) => authorProfileId(result.record)));
-    writeAuthorProfiles(
-      this.getBooks().filter((candidate) => pilotAuthorIds.has(authorProfileId(candidate))),
-      this.resolveVaultPath(path.posix.join(this.settings.catalogDir, "authors")),
-      this.language,
-      this.settings.catalogDir
-    );
-    this.saveIndexToDisk();
-    for (const result of results) {
-      await this.writeBookCatalogSafely(result.record, this.renderBookCatalog(result.record));
-    }
-    await this.refreshView();
-    const counts = results.reduce((summary, result) => {
-      const state = result.record.enrichmentState || "success";
-      if (state === "success") summary.success += 1;
-      else if (state === "failed") summary.failed += 1;
-      else summary.review += 1;
-      return summary;
-    }, { success: 0, review: 0, failed: 0 });
-    new Notice(this.language === "de"
-      ? `Pilot abgeschlossen: ${counts.success} erfolgreich, ${counts.review} teilweise oder zu prüfen, ${counts.failed} fehlgeschlagen.`
-      : `Pilot finished: ${counts.success} successful, ${counts.review} partial or needs review, ${counts.failed} failed.`);
   }
 
   async repairMetadataText(): Promise<void> {
@@ -1258,9 +1145,13 @@ export default class BookLibrary extends Plugin {
   }
 
   private resolveVaultPath(relative: string): string {
-    const adapter = this.app.vault.adapter as unknown as { getBasePath: () => string };
-    const vaultPath = adapter.getBasePath();
-    return path.join(vaultPath, relative);
+    const adapter = this.app.vault.adapter;
+    if (!(adapter instanceof FileSystemAdapter)) {
+      throw new Error("Book Library requires Obsidian Desktop file-system access");
+    }
+    const resolved = resolveVaultRelativePath(adapter.getBasePath(), relative);
+    if (!resolved) throw new Error("Book Library path must remain inside the vault");
+    return resolved;
   }
 
   private async openVaultNoteVisible(notePath: string): Promise<void> {
@@ -1417,7 +1308,10 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
     const timer = window.setTimeout(() => reject(new Error("Metadata request timed out")), timeoutMs);
     promise.then(
       (value) => { window.clearTimeout(timer); resolve(value); },
-      (error) => { window.clearTimeout(timer); reject(error); },
+      (error) => {
+        window.clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      },
     );
   });
 }

@@ -20,8 +20,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx --yes html-validate@9.7.1 site/index.html
+      - run: npm run lint
       - run: npm test -- --run
-      - run: npm run typecheck
       - run: npm run build
       - run: npm run package:release
-      - run: git diff --exit-code -- site/download
+      - run: npm run check:submission
+      - run: test -z "$(git status --porcelain --untracked-files=all -- site/download)"

@@ -235,7 +235,7 @@ function scoreAgainstTerms(queryTerms: string[], fields: SemanticFieldValues): P
   for (const field of SEARCH_FIELDS) {
     const counts = countTerms(fields[field]);
     const weight = FIELD_WEIGHTS[field];
-    for (const [term, count] of counts) {
+    for (const count of counts.values()) {
       const value = weight * (1 + Math.log(count));
       documentNorm += value * value;
     }

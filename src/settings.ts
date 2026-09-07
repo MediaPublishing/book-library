@@ -15,7 +15,7 @@ export class BookLibrarySettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     const t = this.t();
-    containerEl.createEl("h2", { text: t("settings.mainSection") });
+    new Setting(containerEl).setName(t("settings.mainSection")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.language"))
@@ -134,7 +134,7 @@ export class BookLibrarySettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: t("settings.displaySection") });
+    new Setting(containerEl).setName(t("settings.displaySection")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.detailsExpanded"))
@@ -193,7 +193,7 @@ export class BookLibrarySettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: t("settings.aiSection") });
+    new Setting(containerEl).setName(t("settings.aiSection")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.provider"))
@@ -239,7 +239,7 @@ export class BookLibrarySettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: t("settings.aiCoverSection") });
+    new Setting(containerEl).setName(t("settings.aiCoverSection")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.aiCoverProvider"))
@@ -344,7 +344,7 @@ export class BookLibrarySettingTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: t("settings.proSection") });
+    new Setting(containerEl).setName(t("settings.proSection")).setHeading();
 
     new Setting(containerEl)
       .setName(t("settings.proKey"))

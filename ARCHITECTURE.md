@@ -9,7 +9,8 @@
 | `src/epub.ts` | EPUB-Metadaten (OPF) und Cover-Extraktion über JSZip |
 | `src/pdf.ts` | PDF-Info-Metadaten aus dem Dateikopf |
 | `src/metadata.ts` | Open Library + Google Books Provider, Cover-Download |
-| `src/related.ts` | Related Books über Tag-/Autor-/Titel-Scores |
+| `src/related.ts` | Related Books über starke Autor-, Kategorie- und Themensignale |
+| `src/semantic-search.ts` | Lokales, erklärbares Ranking über Katalogmetadaten |
 | `src/conversion.ts` | EPUB→Markdown über Pandoc/Calibre/epub2md |
 | `src/ai.ts` | AI-Adapter, Chunking, Budget, Wiki-Cache |
 | `src/library-view.ts` | Obsidian ItemView: Suche, Filter, Grid |
@@ -43,8 +44,7 @@
   zu Englisch.
 - View, Einstellungen, Notices, Commands, Katalogdatei und AI-Prompt nutzen
   denselben Übersetzungskatalog.
-- Test-Hook: Liegt `auto-open` im Plugin-Ordner, öffnet das Plugin die View
-  nach `onLayoutReady` automatisch. Nur für Client-Tests gedacht.
+- Private Autostart-, Scan- und Debug-Marker sind nicht Teil des Produktions-Plugins.
 
 ## Stripe
 

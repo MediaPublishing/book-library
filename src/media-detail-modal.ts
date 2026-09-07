@@ -1,6 +1,6 @@
 import { App, Modal } from "obsidian";
 import type { AudiobookRecord, BookExternalIdentity, BookRecord, BookReview, BookSourceDescription, BookSourceRating } from "./types";
-import { colorForString, formatBytes, humanizeSource, initials, isValidHttpUrl, normalizeDisplayText, ratingStars, slugify } from "./util";
+import { colorForString, formatBytes, humanizeSource, initials, normalizeDisplayText, ratingStars, slugify } from "./util";
 import { amazonSearchDestination } from "./marketplace";
 import type { TranslationKey } from "./i18n";
 
