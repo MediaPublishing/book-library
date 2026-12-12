@@ -37,6 +37,7 @@ export type TranslationKey =
   | "view.loadMoreAudiobooks"
   | "view.detailsTags"
   | "view.detailsFilePath"
+  | "view.detailsCopy"
   | "view.detailsRatingValue"
   | "view.detailsRatingAria"
   | "view.detailsRatingUnavailable"
@@ -140,6 +141,7 @@ export type TranslationKey =
   | "notice.scanDone"
   | "notice.scanDoneUnmatched"
   | "notice.scanLimited"
+  | "notice.scanDuplicates"
   | "notice.convertDesktopOnly"
   | "notice.noEpubToConvert"
   | "notice.converted"
@@ -315,6 +317,7 @@ export const translations: Record<TranslationKey, Translation> = {
   "view.detailsSource": { en: "Source", de: "Quelle" },
   "view.detailsTags": { en: "Tags", de: "Tags" },
   "view.detailsFilePath": { en: "File", de: "Datei" },
+  "view.detailsCopy": { en: "Identical copy", de: "Identische Kopie" },
   "view.detailsRatingValue": {
     en: "{rating} · {count} ratings",
     de: "{rating} · {count} Bewertungen",
@@ -536,6 +539,10 @@ export const translations: Record<TranslationKey, Translation> = {
   "notice.scanLimited": {
     en: " Scan limit reached. Only part of the folder was indexed.",
     de: " Scanlimit erreicht. Nur ein Teil des Ordners wurde indexiert.",
+  },
+  "notice.scanDuplicates": {
+    en: " Identical copies grouped: {count}. See technical details for locations.",
+    de: " Identische Kopien zusammengefasst: {count}. Die Fundorte stehen in den technischen Details.",
   },
   "notice.scanDoneUnmatched": {
     en: " {count} without local metadata (see catalog).",

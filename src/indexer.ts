@@ -45,7 +45,7 @@ export class LibraryIndexer {
     this.abort = true;
   }
 
-  async scan(options: ScanOptions): Promise<{ index: BookIndex; added: number; updated: number; unmatched: string[]; limited: boolean }> {
+  async scan(options: ScanOptions): Promise<{ index: BookIndex; added: number; updated: number; unmatched: string[]; limited: boolean; duplicates: number }> {
     this.abort = false;
     const cachePath = path.join(options.catalogDir, ".book-library-cache.json");
     const cache = this.loadCache(cachePath);
@@ -60,7 +60,14 @@ export class LibraryIndexer {
         : "Empty folder or scan limit reached. Check the source folder. The existing index was kept.");
     }
     const matched: Record<string, BookRecord> = {};
+    // Process known originals before new copies, preserving both display names and cache hits.
+    const primaryFiles = new Set(Object.values(previousIndex.entries)
+      .filter(record => record?.file)
+      .map(record => path.join(options.libraryPath, record.file)));
+    const priority = (file: string) => primaryFiles.has(file) ? 0 : cache.entries[file] ? 1 : 2;
+    files.sort((a, b) => priority(a) - priority(b));
     const absoluteHashes = new Map<string, string>();
+    let duplicates = 0;
     let added = 0;
     let updated = 0;
     let metadataLookups = 0;
@@ -75,10 +82,28 @@ export class LibraryIndexer {
       }
       const absolute = files[i];
       const stat = fs.statSync(absolute);
+      if (!stat.size) {
+        if (cache.entries[absolute] || primaryFiles.has(absolute)) {
+          throw new Error(options.language === "de"
+            ? "Eine bekannte Buchdatei ist leer. Der bisherige Index bleibt erhalten."
+            : "A previously scanned book is empty. The existing index was kept.");
+        }
+        unmatched.push(absolute);
+        this.hooks.onProgress?.({ scanned: i + 1, total, current: absolute, status: "running" });
+        continue;
+      }
       const cached = cache.entries[absolute];
       const hash = sha256(fs.readFileSync(absolute));
       let previousRecord = previousIndex.entries[hash];
       absoluteHashes.set(absolute, hash);
+      const relative = path.relative(options.libraryPath, absolute).split(path.sep).join("/");
+      const existing = matched[hash];
+      if (existing) {
+        duplicates++;
+        (existing.alternateFiles ??= []).push(relative);
+        this.hooks.onProgress?.({ scanned: i + 1, total, current: absolute, status: "running" });
+        continue;
+      }
       let catalogFile: string;
       if (cached && cached.mtime === stat.mtimeMs && cached.size === stat.size && cached.hash === hash) {
         catalogFile = previousRecord
@@ -93,7 +118,8 @@ export class LibraryIndexer {
             // Generated notes deliberately omit the original file and its filesystem facts.
             matched[hash] = {
               ...record,
-              file: path.relative(options.libraryPath, absolute).split(path.sep).join("/"),
+              file: relative,
+              alternateFiles: [],
               mtime: stat.mtimeMs,
               size: stat.size,
               ingested: record.ingested || new Date().toISOString(),
@@ -106,12 +132,12 @@ export class LibraryIndexer {
 
       let local: Partial<BookRecord> = {};
       let localParsed = false;
-      if (stat.size > 0 && stat.size < 100 * 1024 * 1024) {
+      if (stat.size < 100 * 1024 * 1024) {
         const result = await this.readLocalMetadata(absolute, stat.size, options);
         local = result.meta;
         localParsed = result.parsed;
       }
-      if (stat.size > 0 && !localParsed) {
+      if (!localParsed) {
         unmatched.push(absolute);
       }
       let fetched: FetchedBookMetadata | null = null;
@@ -129,8 +155,9 @@ export class LibraryIndexer {
       if (metadataAttempted && !fetched && !previousRecord?.enrichmentState) {
         record.enrichmentState = "failed";
       }
+      record.alternateFiles = [];
       matched[record.hash] = record;
-      if (cached && cached.hash === hash) {
+      if (previousRecord || cached?.hash === hash) {
         updated += 1;
       } else {
         added += 1;
@@ -139,6 +166,9 @@ export class LibraryIndexer {
     }
 
     if (this.abort) throw new Error("Scan cancelled");
+    if (!absoluteHashes.size && files.length) {
+      throw new Error(options.language === "de" ? "Nur leere Dateien gefunden." : "Only empty files found.");
+    }
     const index: BookIndex = {
       version: CATALOG_VERSION,
       generatedAt: new Date().toISOString(),
@@ -192,12 +222,12 @@ export class LibraryIndexer {
       );
     }
     this.archiveLegacyHashNotes(options.catalogDir, index);
-    this.writeCache(cachePath, files, absoluteHashes, options.catalogDir, index.entries);
+    this.writeCache(cachePath, absoluteHashes, options.catalogDir, index.entries);
     fs.mkdirSync(path.dirname(indexPath), { recursive: true });
     fs.writeFileSync(indexPath, JSON.stringify(index, null, 2), "utf8");
 
     this.hooks.onProgress?.({ scanned: files.length, total, current: "", status: "done" });
-    return { index, added, updated, unmatched, limited };
+    return { index, added, updated, unmatched, limited, duplicates };
   }
 
   private collectFiles(libraryPath: string, extensions: string[]): string[] {
@@ -498,15 +528,13 @@ export class LibraryIndexer {
 
   private writeCache(
     cachePath: string,
-    files: string[],
     absoluteHashes: Map<string, string>,
     catalogDir: string,
     records: Record<string, BookRecord>
   ): void {
     const entries: IndexCache["entries"] = {};
-    for (const absolute of files) {
+    for (const [absolute, hash] of absoluteHashes) {
       const stat = fs.statSync(absolute);
-      const hash = absoluteHashes.get(absolute) || "";
       entries[absolute] = {
         mtime: stat.mtimeMs,
         size: stat.size,
@@ -549,6 +577,9 @@ export class LibraryIndexer {
 export function normalizeBookRecord(record: BookRecord): BookRecord {
   return {
     ...record,
+    alternateFiles: Array.isArray(record.alternateFiles)
+      ? record.alternateFiles.filter(file => typeof file === "string" && file !== record.file && !path.isAbsolute(file))
+      : [],
     title: normalizeDisplayText(record.title),
     author: normalizeDisplayText(record.author),
     year: normalizeDisplayText(record.year),

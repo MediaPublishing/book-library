@@ -71,6 +71,8 @@ Neue Installationen scannen offline. Vorhandene Einstellungen bleiben beim Updat
 
 Wenn Titel, Autoren oder Beschreibungen fehlerhafte Zeichen wie `&amp;`, `ï»¿` oder HTML-Fragmente enthalten, führe **Metadaten-Textkodierung reparieren** über die Obsidian-Befehlspalette aus. Ersetzte Katalogdateien werden archiviert und nicht gelöscht.
 
+Bytegleiche E-Books erscheinen als ein Titel. Unter **Technische Details** siehst du die Datei und ihre Kopien relativ zum Buchordner. Fehlt das Original, prüft das Plugin die Kopien anhand ihrer SHA-256-Prüfsumme und öffnet die erste passende Datei mit gleicher Endung. Andere Ausgaben mit abweichendem Inhalt bleiben getrennt. Ein Scan verschiebt oder löscht keine Originale.
+
 ### AI und Datenschutz
 
 Die lokale Indexierung funktioniert ohne AI-Dienst. Metadaten und Covers können über öffentliche Buch-APIs ergänzt werden. AI-Wikis und AI-Covers sind optional und erfordern eine eigene Provider-Konfiguration. Bei einem AI-Wiki werden der ausgewählte Buchabschnitt sowie höchstens sechs lokal geprüfte Katalogziele mit ihren Begründungen an den konfigurierten Provider gesendet. Weitere Details stehen in [PRIVACY.md](PRIVACY.md).
@@ -140,6 +142,8 @@ New installations scan offline. Updates keep existing settings. Before scanning,
 6. Enable AI workflows only for the books you choose and with a defined budget.
 
 If titles, authors or descriptions contain broken entities such as `&amp;`, `ï»¿` or HTML fragments, run **Repair metadata text encoding** from the Obsidian command palette. Superseded catalog files are archived rather than deleted.
+
+Byte-identical ebooks appear as one title. **Technical details** lists the file and its copies relative to the book folder. If the original is missing, the plugin verifies copies by SHA-256 and opens the first match with the same file extension. Editions with different contents stay separate. Scanning never moves or deletes your originals.
 
 ### AI and privacy
 

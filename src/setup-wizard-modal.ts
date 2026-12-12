@@ -243,8 +243,11 @@ export class SetupWizardModal extends Modal {
             result.status === "ambiguous" ? "setup.scanAmbiguous" :
               result.status === "skipped" ? "setup.scanSkipped" : "setup.scanFailed";
         box.createDiv({ text: this.t(key), cls: `book-library-setup-result is-${result.status}` });
-        if (result.error || (result.message && result.status !== "success")) {
-          box.createDiv({ text: String(result.error ?? result.message), cls: "book-library-error" });
+        if (result.error || result.message) {
+          box.createDiv({
+            text: String(result.error ?? result.message).trim(),
+            cls: result.error ? "book-library-error" : "book-library-muted",
+          });
         }
       });
     } else {

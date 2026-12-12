@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { makeEpub } from "./fixtures/conversion-epub";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { App, Command, PluginManifest } from "obsidian";
@@ -10,7 +12,7 @@ import { LibraryIndexer } from "../src/indexer";
 import { DEFAULT_SETTINGS } from "../src/types";
 
 function fixture() {
-  const vault = mkdtempSync(join(tmpdir(), "bl-offline-"));
+  const vault = realpathSync(mkdtempSync(join(tmpdir(), "bl-offline-")));
   const books = join(vault, "books");
   const audio = join(vault, "audio");
   const catalog = join(vault, "_catalog");
@@ -18,7 +20,11 @@ function fixture() {
   mkdirSync(books);
   mkdirSync(audio);
   const app = {
-    vault: { adapter: new FileSystemAdapter(vault) },
+    vault: { adapter: Object.assign(new FileSystemAdapter(vault), {
+      exists: async (file: string) => existsSync(join(vault, file)),
+      read: async (file: string) => readFileSync(join(vault, file), "utf8"),
+      write: async (file: string, text: string) => writeFileSync(join(vault, file), text),
+    }) },
     workspace: { getLeavesOfType: () => [], on: vi.fn() },
   } as unknown as App;
   async function start(saved = {}) {
@@ -42,6 +48,109 @@ function fixture() {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe("offline import through the registered plugin commands", () => {
+  let pandoc = false;
+  try { execFileSync("pandoc", ["--version"]); pandoc = true; } catch { /* optional */ }
+  it.skipIf(!pandoc)("converts a verified copy and preserves the existing Markdown across a restart", async () => {
+    const f = fixture();
+    const epub = await makeEpub();
+    const primary = join(f.books, "A.epub");
+    writeFileSync(primary, epub);
+    writeFileSync(join(f.books, "B.epub"), epub);
+    const { run } = await f.start();
+    await run("scan-library");
+    renameSync(primary, primary + ".saved");
+    mkdirSync(join(f.vault, "_books"));
+    const personal = join(f.vault, "_books", "B.md");
+    writeFileSync(personal, "My notes");
+    await run("convert-books-to-markdown");
+    const [restored] = (await f.start()).plugin.getBooks();
+    expect(readFileSync(personal, "utf8")).toBe("My notes");
+    expect(restored.markdownPath).toBe("_books/B (2).md");
+    expect(readFileSync(join(f.vault, restored.markdownPath), "utf8")).toContain("Kapitel Eins");
+  });
+
+  it("counts a byte-identical copy once but keeps a different edition with the same filename", async () => {
+    const f = fixture();
+    for (const dir of ["A", "B", "C"]) {
+      mkdirSync(join(f.books, dir));
+      writeFileSync(join(f.books, dir, "Title.pdf"), dir === "C" ? "other" : "first");
+    }
+    const lookup = vi.spyOn(MetadataProvider.prototype, "fetchByTitleAuthor").mockResolvedValue(null);
+    const { plugin } = await f.start({ fetchMetadata: true });
+    expect(await plugin.scanLibrary()).toMatchObject({ indexed: 2, duplicates: 1 });
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(plugin.getBooks()).toHaveLength(2);
+    const copy = plugin.getBooks().find(book => book.file === "A/Title.pdf");
+    expect(copy).toMatchObject({ alternateFiles: ["B/Title.pdf"] });
+    expect(new Set(plugin.getBooks().map(book => book.catalogPath)).size).toBe(2);
+    expect(readFileSync(join(f.catalog, copy!.catalogPath!), "utf8")).not.toContain(f.books);
+    expect(await plugin.scanLibrary()).toMatchObject({ indexed: 0, duplicates: 1 });
+    expect(lookup).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses only a verified remaining copy for open and reveal, then refreshes its source list", async () => {
+    const f = fixture();
+    const first = join(f.books, "A.pdf");
+    const second = join(f.books, "B.pdf");
+    const backup = join(f.books, "copies", "C.pdf");
+    mkdirSync(join(f.books, "copies"));
+    for (const file of [first, second, backup]) writeFileSync(file, "first");
+    await (await f.start()).run("scan-library");
+    const { plugin, run } = await f.start();
+    const book = plugin.getBooks()[0];
+    expect(book).toMatchObject({ file: "A.pdf", alternateFiles: ["B.pdf", "copies/C.pdf"] });
+    renameSync(first, first + ".saved");
+    writeFileSync(second, "other");
+    const openPath = vi.fn().mockResolvedValue("");
+    vi.stubGlobal("window", { require: () => ({ shell: { openPath } }) });
+    await plugin.openBookFile(book);
+    await plugin.revealBookFolder(book);
+    expect(openPath.mock.calls).toEqual([[backup], [join(f.books, "copies")]]);
+    await run("scan-library");
+    expect(plugin.getBookByHash(book.hash)).toMatchObject({ file: "copies/C.pdf", alternateFiles: [] });
+    writeFileSync(backup, "wrong");
+    await plugin.openBookFile(book);
+    expect(openPath).toHaveBeenCalledTimes(2);
+  });
+
+  it("can open a configured file extension via an identical copy", async () => {
+    const f = fixture();
+    const file = join(f.books, "A.mobi");
+    const copy = join(f.books, "Z.MOBI");
+    for (const source of [file, copy]) writeFileSync(source, "one");
+    const { plugin, run } = await f.start({ includeExtensions: ["mobi"] });
+    await run("scan-library");
+    renameSync(file, file + ".saved");
+    const openPath = vi.fn().mockResolvedValue("");
+    vi.stubGlobal("window", { require: () => ({ shell: { openPath } }) });
+    await plugin.openBookFile(plugin.getBooks()[0]);
+    expect(openPath).toHaveBeenCalledWith(copy);
+  });
+
+  it("keeps the previous index when one of several known sources becomes empty", async () => {
+    const f = fixture();
+    const file = join(f.books, "A.pdf");
+    writeFileSync(file, "one");
+    writeFileSync(join(f.books, "B.pdf"), "other");
+    const { plugin, run } = await f.start();
+    await run("scan-library");
+    const saved = readFileSync(f.index);
+    writeFileSync(file, "");
+    expect((await plugin.scanLibrary()).status).toBe("failed");
+    expect(readFileSync(f.index)).toEqual(saved);
+    expect(plugin.getBooks()).toHaveLength(2);
+  });
+
+  it("preserves the existing source when adding an earlier-sorting copy", async () => {
+    const f = fixture();
+    writeFileSync(join(f.books, "Z.pdf"), "one");
+    const { plugin, run } = await f.start();
+    await run("scan-library");
+    writeFileSync(join(f.books, "A.pdf"), "one");
+    await run("scan-library");
+    expect(plugin.getBooks()).toMatchObject([{ file: "Z.pdf", alternateFiles: ["A.pdf"] }]);
+  });
+
   it("makes no provider lookup by default and respects a saved opt-in", async () => {
     const f = fixture();
     const lookup = vi.spyOn(MetadataProvider.prototype, "fetchByTitleAuthor").mockResolvedValue(null);

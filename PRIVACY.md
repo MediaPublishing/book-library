@@ -6,6 +6,7 @@ Book Library is local-first. It does not include telemetry, analytics, crash rep
 
 - Plugin settings and API keys stay in Obsidian plugin data on your device.
 - Catalog notes, indexes and generated Markdown stay in your vault.
+- The ebook index records relative file locations and SHA-256 hashes to identify copies. The scan cache and audiobook records can include absolute paths. Keep these files private when sharing a vault.
 - Media files remain at their original location; scanning reads metadata but does not move or upload media.
 
 ## Files outside the vault

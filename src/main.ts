@@ -62,7 +62,7 @@ import { collapseGeneratedNoteProperties, isGeneratedCatalogNote } from "./catal
 import { isBookLibraryOwnedMarkdown, resolveGeneratedNoteTarget } from "./generated-note";
 import { isValidHttpUrl } from "./util";
 import { backfillMissingCovers } from "./cover-backfill";
-import { resolveBookFilePath, resolveBookFolderPath, resolveContainedPath, resolveVaultRelativePath } from "./book-file";
+import { resolveBookFilePath, findBookSource, resolveContainedPath, resolveVaultRelativePath } from "./book-file";
 import { DEFAULT_SETTINGS, CATALOG_VERSION, type AudiobookIndex, type AudiobookRecord, type BookIndex, type BookRecord, type LibrarySettings, type ManualAudiobookInput } from "./types";
 import {
   detectSystemLanguage,
@@ -320,8 +320,8 @@ export default class BookLibrary extends Plugin {
       new Notice(this.t("notice.openFileDesktopOnly"));
       return;
     }
-    const target = resolveBookFilePath(this.settings.libraryPath, book.file);
-    if (!target || !fs.existsSync(target) || !fs.statSync(target).isFile()) {
+    const target = await findBookSource(this.settings.libraryPath, book);
+    if (!target) {
       new Notice(this.t("notice.openFileMissing", { title: book.title }));
       return;
     }
@@ -342,8 +342,9 @@ export default class BookLibrary extends Plugin {
       new Notice(this.t("notice.openFolderDesktopOnly"));
       return;
     }
-    const folder = resolveBookFolderPath(this.settings.libraryPath, book.file);
-    if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+    const source = await findBookSource(this.settings.libraryPath, book);
+    const folder = source && path.dirname(source);
+    if (!folder) {
       new Notice(this.t("notice.openFolderMissing", { title: book.title }));
       return;
     }
@@ -547,7 +548,8 @@ export default class BookLibrary extends Plugin {
     }
     const unmatchedNote = (result.unmatched.length
       ? this.t("notice.scanDoneUnmatched", { count: result.unmatched.length })
-      : "") + (result.limited ? this.t("notice.scanLimited") : "");
+      : "") + (result.limited ? this.t("notice.scanLimited") : "")
+      + (result.duplicates ? this.t("notice.scanDuplicates", { count: result.duplicates }) : "");
     new Notice(
       this.t("notice.scanDone", { added: result.added, updated: result.updated, unmatched: unmatchedNote })
     );
@@ -558,6 +560,7 @@ export default class BookLibrary extends Plugin {
         Object.values(result.index.entries).map((record) => record.enrichmentState)
       ),
       indexed: result.added + result.updated,
+      duplicates: result.duplicates,
       message: unmatchedNote,
     };
     onResult?.(completed);
@@ -684,7 +687,7 @@ export default class BookLibrary extends Plugin {
     const outputDir = this.resolveVaultPath(this.settings.markdownDir);
     for (const book of candidates) {
       try {
-        const input = resolveBookFilePath(libraryPath, book.file);
+        const input = await findBookSource(libraryPath, book);
         if (!input) throw new Error("Invalid EPUB source");
         const result = await convertEpubToMarkdown(input, outputDir);
         book.markdownPath = `${this.settings.markdownDir}/${path.relative(outputDir, result.outputPath).split(path.sep).join("/")}`;

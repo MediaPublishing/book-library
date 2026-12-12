@@ -61,6 +61,8 @@ export interface BookRecord {
    */
   hash: string;
   file: string;
+  /** Other relative paths with identical SHA-256 at the last scan. */
+  alternateFiles?: string[];
   format: BookFormat;
   size: number;
   mtime: number;

@@ -281,6 +281,9 @@ export class MediaDetailModal extends Modal {
         record.tags.forEach((tag) => tags.createSpan({ text: `#${tag}`, cls: "book-library-modal-tag" }));
       }
       this.row(rows, this.t("view.detailsFilePath"), record.file);
+      for (const file of record.alternateFiles || []) {
+        this.row(rows, this.t("view.detailsCopy"), file);
+      }
       this.row(rows, this.t("view.detailsSource"), record.source);
       this.row(rows, this.t("catalog.isbn"), record.isbn);
       this.row(rows, this.t("catalog.wikiPath"), record.wikiPath || record.markdownPath);

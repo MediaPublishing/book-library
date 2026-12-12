@@ -21,13 +21,15 @@
 ## Datenfluss
 
 1. `scanLibrary` liest die externe Bibliothek über Node-fs (Desktop).
-2. `LibraryIndexer` berechnet SHA-256, prüft den Cache, liest lokale
-   Metadaten und reichert über freie APIs an.
+2. `LibraryIndexer` gruppiert identische Dateien per SHA-256 vor der Metadatenabfrage.
+   Er prüft den Cache, liest lokale Metadaten und fragt nur bei aktivierter Option öffentliche Dienste ab.
+   `file` und `alternateFiles` enthalten relative Pfade. Ein neuer Scan ersetzt die Liste.
 3. Lesbare Katalogdateien und `.book-library-index.json`
    werden geschrieben.
 4. Die View liest den Index und filtert clientseitig.
-5. `convertNextBooks` nutzt lokale CLI-Tools; `generateNextWikis` nutzt
-   den AI-Adapter mit Budget und Cache.
+5. Beim Öffnen, Anzeigen im Dateimanager und Konvertieren prüft `findBookSource` für gruppierte Titel
+   Speicherort, Dateiendung, Größe und SHA-256. Die Konvertierung reserviert einen freien Ausgabenamen.
+6. `generateNextWikis` nutzt den AI-Adapter mit Budget und Cache.
 
 ## Token-Effizienz-Invarianten
 

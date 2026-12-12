@@ -32,19 +32,38 @@ export async function convertEpubToMarkdown(
     throw new Error("Kein Konvertierungstool gefunden. Installiere Pandoc oder Calibre.");
   }
   fs.mkdirSync(outputDir, { recursive: true });
-  const base = path.basename(inputPath, path.extname(inputPath));
-  const outputPath = path.join(outputDir, `${sanitize(base)}.md`);
+  const base = sanitize(path.basename(inputPath, path.extname(inputPath)));
+  const destination = reserveDestination(outputDir, base, tool === "epub2md");
+  const outputPath = tool === "epub2md" ? path.join(destination, "README.md") : destination;
 
   if (tool === "pandoc") {
     await execFileAsync("pandoc", [inputPath, "-t", "markdown_strict", "-o", outputPath, "--wrap=none"]);
   } else if (tool === "ebook-convert") {
     await execFileAsync("ebook-convert", [inputPath, outputPath]);
   } else if (tool === "epub2md") {
-    const folder = path.join(outputDir, sanitize(base));
-    await execFileAsync("epub2md", [inputPath, folder]);
-    return { outputPath: path.join(folder, "README.md"), tool, chars: countChars(path.join(folder, "README.md")) };
+    await execFileAsync("epub2md", [inputPath, destination]);
   }
-  return { outputPath, tool, chars: countChars(outputPath) };
+  const chars = countChars(outputPath);
+  if (!chars) throw new Error("Conversion produced no Markdown");
+  return { outputPath, tool, chars };
+}
+
+// A verified copy can share its basename with a personal note or another edition.
+// Reserve the output atomically, including when two conversions run together.
+function reserveDestination(outputDir: string, base: string, directory: boolean): string {
+  const name = !base || /^\.+$/.test(base) ? "Book" : base;
+  for (let number = 1; number <= 1000; number++) {
+    const suffix = number === 1 ? "" : ` (${number})`;
+    const target = path.join(outputDir, name + suffix + (directory ? "" : ".md"));
+    try {
+      if (directory) fs.mkdirSync(target);
+      else fs.closeSync(fs.openSync(target, "wx"));
+      return target;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  throw new Error("No available conversion destination");
 }
 
 function countChars(file: string): number {

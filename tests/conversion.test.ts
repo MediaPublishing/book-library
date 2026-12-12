@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import JSZip from "jszip";
+import { makeEpub } from "./fixtures/conversion-epub";
 import { convertEpubToMarkdown } from "../src/conversion";
 
 const execFileAsync = promisify(execFile);
@@ -20,25 +21,27 @@ async function hasPandoc(): Promise<boolean> {
 
 const pandocInstalled = await hasPandoc();
 
-async function makeEpub(): Promise<Buffer> {
-  const zip = new JSZip();
-  zip.file("mimetype", "application/epub+zip");
-  zip.file(
-    "META-INF/container.xml",
-    `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
-  );
-  zip.file(
-    "OEBPS/content.opf",
-    `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="uid" xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:identifier id="uid">test</dc:identifier><dc:title>Konvert Test</dc:title></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>`
-  );
-  zip.file(
-    "OEBPS/c.xhtml",
-    `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Kapitel</title></head><body><h1>Kapitel Eins</h1><p>Wichtiger Inhalt.</p></body></html>`
-  );
-  return Buffer.from(await zip.generateAsync({ type: "nodebuffer" }));
-}
-
 describe("conversion", () => {
+  it.skipIf(!pandocInstalled)("keeps two editions and an existing personal note with the same basename", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "bl-editions-"));
+    const personal = path.join(root, "Book.md");
+    fs.writeFileSync(personal, "My notes");
+    const outputs = new Set<string>();
+    for (const edition of ["A", "B"]) {
+      const dir = path.join(root, edition);
+      fs.mkdirSync(dir);
+      const input = path.join(dir, "Book.epub");
+      const zip = await JSZip.loadAsync(await makeEpub());
+      zip.file("OEBPS/c.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Edition ' + edition + '</p></body></html>');
+      fs.writeFileSync(input, await zip.generateAsync({ type: "nodebuffer" }));
+      const result = await convertEpubToMarkdown(input, root);
+      expect(fs.readFileSync(personal, "utf8")).toBe("My notes");
+      expect(fs.readFileSync(result.outputPath, "utf8")).toContain("Edition " + edition);
+      outputs.add(result.outputPath);
+    }
+    expect(outputs.size).toBe(2);
+  });
+
   it.skipIf(!pandocInstalled)("konvertiert EPUB zu Markdown mit Pandoc", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bl-conv-"));
     const input = path.join(root, "Buch.epub");

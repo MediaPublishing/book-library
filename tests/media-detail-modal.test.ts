@@ -124,7 +124,8 @@ describe("public-review visibility", () => {
     expect(css).toMatch(/\.book-library-modal-body > \*\s*\{[^}]*flex:\s*0 0 auto/s);
     expect(css).toMatch(/\.book-library-modal-stars\s*\{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]*?\.book-library-modal-body\s*\{[^}]*max-height:\s*none/s);
-    expect(css).toMatch(/@media \(max-width: 620px\)[\s\S]*?\.book-library-modal-actions\s*\{[^}]*flex-wrap:\s*nowrap/s);
+    expect(css).toMatch(/\.book-library-modal-actions button\s*\{[^}]*white-space:\s*normal/s);
+    expect(css).toMatch(/@media \(max-width: 540px\)[\s\S]*?\.book-library-modal-actions:has\(button:nth-child\(4\)\)\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s);
     expect(css).not.toMatch(/\.book-library-related-item:hover \.book-library-related-cover[\s\S]*scale\(/);
   });
 
