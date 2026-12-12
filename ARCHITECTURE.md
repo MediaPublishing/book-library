@@ -23,7 +23,7 @@
 1. `scanLibrary` liest die externe Bibliothek über Node-fs (Desktop).
 2. `LibraryIndexer` berechnet SHA-256, prüft den Cache, liest lokale
    Metadaten und reichert über freie APIs an.
-3. Katalogdateien `_catalog/<hash>.md` und `.book-library-index.json`
+3. Lesbare Katalogdateien und `.book-library-index.json`
    werden geschrieben.
 4. Die View liest den Index und filtert clientseitig.
 5. `convertNextBooks` nutzt lokale CLI-Tools; `generateNextWikis` nutzt
@@ -31,7 +31,7 @@
 
 ## Token-Effizienz-Invarianten
 
-- Ohne geänderte Datei kein Re-Read (mtime + size + hash).
+- Der Scan liest jede Quelldatei für SHA-256. Bei gleichem Änderungsdatum, gleicher Größe und gleichem Hash kann er die erneute Metadatenextraktion überspringen. Öffentliche Abfragen sind bei Neuinstallationen ausgeschaltet.
 - Kein AI-Aufruf für Katalog-Daten.
 - Kein Chunk über `maxTokensPerBook`.
 - Kein Provider-Aufruf über `budgetCents` hinaus.

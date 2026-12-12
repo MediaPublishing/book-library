@@ -16,6 +16,11 @@ export const Notice = class {
 
 export const Platform = { isDesktopApp: true };
 
+export class FileSystemAdapter {
+  constructor(private root: string) {}
+  getBasePath(): string { return this.root; }
+}
+
 export const setIcon = () => {};
 
 export class Plugin {

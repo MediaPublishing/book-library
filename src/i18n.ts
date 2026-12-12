@@ -139,6 +139,7 @@ export type TranslationKey =
   | "notice.scanProgress"
   | "notice.scanDone"
   | "notice.scanDoneUnmatched"
+  | "notice.scanLimited"
   | "notice.convertDesktopOnly"
   | "notice.noEpubToConvert"
   | "notice.converted"
@@ -422,8 +423,8 @@ export const translations: Record<TranslationKey, Translation> = {
   "setup.selected": { en: "Selected", de: "Ausgewählt" },
   "setup.notSelected": { en: "Not selected", de: "Nicht ausgewählt" },
   "setup.privacy": {
-    en: "Local-first: scanning reads file metadata only. Public metadata and AI are separate opt-in actions.",
-    de: "Local-first: Das Scannen liest nur Dateimetadaten. Öffentliche Metadaten und AI sind separate Opt-in-Aktionen.",
+    en: "Scanning reads files locally. If metadata fetching is enabled in settings, titles, authors or ISBNs may be sent to Open Library and Google Books.",
+    de: "Der Scan liest Dateien lokal. Ist der Metadatenabruf in den Einstellungen aktiv, können Titel, Autoren oder ISBN an Open Library und Google Books gehen.",
   },
   "setup.language": { en: "Language", de: "Sprache" },
   "setup.detailsExpanded": { en: "Open details by default", de: "Details standardmäßig öffnen" },
@@ -531,6 +532,10 @@ export const translations: Record<TranslationKey, Translation> = {
   "notice.scanDone": {
     en: "Library scanned: {added} new, {updated} updated.{unmatched}",
     de: "Bibliothek gescannt: {added} neu, {updated} aktualisiert.{unmatched}",
+  },
+  "notice.scanLimited": {
+    en: " Scan limit reached. Only part of the folder was indexed.",
+    de: " Scanlimit erreicht. Nur ein Teil des Ordners wurde indexiert.",
   },
   "notice.scanDoneUnmatched": {
     en: " {count} without local metadata (see catalog).",

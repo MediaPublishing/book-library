@@ -60,6 +60,8 @@ Upgrade-Hinweis für 0.7.9: Die internen Befehls-IDs wurden für die Community-P
 
 ### Schnellstart
 
+Neue Installationen scannen offline. Vorhandene Einstellungen bleiben beim Update erhalten. Prüfe vor dem Scan unter **Metadaten und Covers abrufen**, ob du öffentliche Buchdienste nutzen möchtest. Ein erneuter Scan nach dem Aktivieren berücksichtigt auch bisher rein lokal erfasste Titel innerhalb des eingestellten Limits.
+
 1. Starte **Bibliothek einrichten** oder öffne **Setup** in der Bibliotheksansicht.
 2. Wähle deinen Buchordner und optional einen Audiobook-Ordner.
 3. Prüfe Sprache und Detailanzeige.
@@ -127,6 +129,8 @@ Until Book Library is accepted into the community plugin directory, this is a ma
 Upgrade note for 0.7.9: Internal command IDs were cleaned up for the community-plugin rules. If you assigned custom hotkeys to Book Library commands, assign them once again after updating.
 
 ### Quick start
+
+New installations scan offline. Updates keep existing settings. Before scanning, check **Fetch metadata and covers** to choose whether to use public book services. Enabling it and rescanning also covers previously local-only titles within the configured lookup limit.
 
 1. Run **Set up library** or open **Setup** in the library view.
 2. Choose your book folder and, optionally, an audiobook folder.

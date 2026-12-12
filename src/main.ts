@@ -416,7 +416,11 @@ export default class BookLibrary extends Plugin {
   async openAudiobookSource(audiobook: AudiobookRecord): Promise<void> {
     const storagePath = (audiobook.storagePath || audiobook.legacyPrivatePath || "").trim();
     if (storagePath) {
-      const localTarget = resolveBookFilePath(this.settings.audiobookLibraryPath, storagePath);
+      const root = this.settings.audiobookLibraryPath.trim();
+      const localTarget = root && audiobook.sourceStatus === "verified-local-path" &&
+        path.resolve(storagePath) === path.resolve(root)
+        ? path.resolve(root)
+        : resolveBookFilePath(root, storagePath);
       if (localTarget && fs.existsSync(localTarget)) {
         try {
           const electron = (window as unknown as {
@@ -534,23 +538,22 @@ export default class BookLibrary extends Plugin {
         error: error instanceof Error ? error.message : String(error),
       };
       onResult?.(failed);
-      new Notice(this.t("notice.openFileFailed", { title: this.t("view.books") }));
+      new Notice(this.t("setup.scanFailed") + " " + failed.error);
       return failed;
     }
     this.index = result.index;
-    this.saveIndexToDisk();
     if (this.statusBarItem) {
       this.statusBarItem.setText("");
     }
-    const unmatchedNote = result.unmatched.length
+    const unmatchedNote = (result.unmatched.length
       ? this.t("notice.scanDoneUnmatched", { count: result.unmatched.length })
-      : "";
+      : "") + (result.limited ? this.t("notice.scanLimited") : "");
     new Notice(
       this.t("notice.scanDone", { added: result.added, updated: result.updated, unmatched: unmatchedNote })
     );
     await this.refreshView();
     const completed: SetupScanResult = {
-      status: classifyBookScanStatus(
+      status: result.limited ? "partial" : classifyBookScanStatus(
         result.unmatched.length,
         Object.values(result.index.entries).map((record) => record.enrichmentState)
       ),
@@ -577,7 +580,7 @@ export default class BookLibrary extends Plugin {
     }
     try {
       const catalogDir = this.settings.audiobookCatalogDir;
-      this.audiobookIndex = buildLocalAudiobookIndex({
+      const scanned = buildLocalAudiobookIndex({
         libraryPath,
         catalogDir,
         previousIndex: this.audiobookIndex,
@@ -603,22 +606,23 @@ export default class BookLibrary extends Plugin {
             : null,
         };
         const enriched = await enrichAudiobooks(
-          Object.values(this.audiobookIndex.entries),
+          Object.values(scanned.entries).filter(record => record.sourceStatus === "verified-local-path"),
           provider,
           {
             maxRecords: this.settings.maxBooksPerRun,
             coversDir: this.resolveVaultPath(path.posix.join(catalogDir, "covers")),
           }
         );
-        this.audiobookIndex.entries = Object.fromEntries(enriched.map((record) => [record.id, record]));
+        for (const record of enriched) scanned.entries[record.id] = record;
       }
       writeAudiobookCatalog(
-        this.audiobookIndex,
+        scanned,
         this.resolveVaultPath(catalogDir),
         this.index,
         { language: this.language, technicalExpanded: this.settings.technicalDetailsExpanded }
       );
-      new Notice(this.t("notice.scanDone", { added: Object.keys(this.audiobookIndex.entries).length, updated: 0, unmatched: "" }));
+      this.audiobookIndex = scanned;
+      new Notice(this.t("setup.audiobooksIndexed", { count: Object.keys(scanned.entries).length }));
       await this.refreshView();
       const completed: SetupScanResult = {
         status: "success",
@@ -627,7 +631,7 @@ export default class BookLibrary extends Plugin {
       onResult?.(completed);
       return completed;
     } catch (error) {
-      new Notice(this.t("notice.openFileFailed", { title: "Audiobooks" }));
+      new Notice(this.t("setup.scanFailed") + " " + (error instanceof Error ? error.message : String(error)));
       const failed: SetupScanResult = {
         status: "failed",
         error: error instanceof Error ? error.message : String(error),
@@ -647,7 +651,6 @@ export default class BookLibrary extends Plugin {
       input,
       this.settings.audiobookCatalogDir
     );
-    this.audiobookIndex = result.index;
     const catalogDir = this.resolveVaultPath(this.settings.audiobookCatalogDir);
     fs.mkdirSync(catalogDir, { recursive: true });
     writeAudiobookCatalog(
@@ -656,6 +659,7 @@ export default class BookLibrary extends Plugin {
       this.index,
       { language: this.language, technicalExpanded: this.settings.technicalDetailsExpanded }
     );
+    this.audiobookIndex = result.index;
     new Notice(this.t("manual.saved", { title: result.record.title }));
     await this.refreshView();
   }
@@ -680,7 +684,8 @@ export default class BookLibrary extends Plugin {
     const outputDir = this.resolveVaultPath(this.settings.markdownDir);
     for (const book of candidates) {
       try {
-        const input = path.join(libraryPath, book.file);
+        const input = resolveBookFilePath(libraryPath, book.file);
+        if (!input) throw new Error("Invalid EPUB source");
         const result = await convertEpubToMarkdown(input, outputDir);
         book.markdownPath = `${this.settings.markdownDir}/${path.relative(outputDir, result.outputPath).split(path.sep).join("/")}`;
         await this.updateCatalogRecord(book);

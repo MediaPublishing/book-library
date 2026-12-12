@@ -298,7 +298,7 @@ export const DEFAULT_SETTINGS: LibrarySettings = {
   includeExtensions: ["epub", "pdf"],
   maxScanFiles: 50000,
   tagsFromFolders: true,
-  fetchMetadata: true,
+  fetchMetadata: false,
   openRouterModel: "openai/gpt-4o-mini",
   openRouterBaseUrl: "https://openrouter.ai/api/v1/chat/completions",
   openRouterApiKey: "",

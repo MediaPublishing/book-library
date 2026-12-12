@@ -389,7 +389,10 @@ export function upsertManualAudiobook(
       root: "",
       inventoryReadback: "manual entry",
     },
-    entries: { ...(currentIndex?.entries || {}), [id]: record },
+    entries: {
+      ...Object.fromEntries(Object.entries(currentIndex?.entries || {}).map(([key, entry]) => [key, { ...entry }])),
+      [id]: record,
+    },
   };
   const catalogFileNames = assignCatalogFileNames(Object.values(index.entries), (entry) => entry.id);
   for (const entry of Object.values(index.entries)) {
@@ -408,12 +411,7 @@ export function buildLocalAudiobookIndex(options: LocalAudiobookScanOptions): Au
   const stack = [root];
   while (stack.length > 0) {
     const current = stack.pop()!;
-    let entries: fs.Dirent[];
-    try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
+    const entries = fs.readdirSync(current, { withFileTypes: true });
     const audioEntries = entries.filter((entry) => entry.isFile() && AUDIO_EXTENSIONS.has(path.extname(entry.name).toLowerCase()));
     if (audioEntries.length > 0) {
       const sourceName = path.basename(current);
@@ -441,6 +439,10 @@ export function buildLocalAudiobookIndex(options: LocalAudiobookScanOptions): Au
   if (items.length === 0) throw new Error("No audiobooks found");
 
   const entries: Record<string, AudiobookRecord> = {};
+  // A folder scan only replaces inventory imported from a local folder.
+  for (const previous of Object.values(options.previousIndex?.entries || {})) {
+    if (previous.sourceStatus !== "verified-local-path") entries[previous.id] = { ...previous };
+  }
   for (const item of items) {
     const itemFacts = facts[item.storagePath] || { audioFormats: [], audioFileCount: 0, audioBytes: 0, audioLastModified: "" };
     const previous = options.previousIndex?.entries[item.id];
@@ -551,6 +553,42 @@ export function writeAudiobookCatalog(
   books: BookIndex,
   options: AudiobookRenderOptions = {}
 ): void {
+  const records = Object.values(index.entries);
+  const topicDir = path.join(catalogDir, "topics");
+  const indexFile = path.join(catalogDir, ".book-library-audiobook-index.json");
+  if (fs.existsSync(indexFile)) {
+    try {
+      const existing = JSON.parse(fs.readFileSync(indexFile, "utf8")) as AudiobookIndex;
+      if (!existing?.entries || typeof existing.entries !== "object" || Array.isArray(existing.entries) ||
+        Object.entries(existing.entries).some(([id, record]) => record?.id !== id)) throw new Error();
+    } catch {
+      throw new Error(options.language === "de"
+        ? "Hörbuchindex nicht lesbar. Stelle die Indexdatei aus einer Sicherung wieder her."
+        : "Unreadable audiobook index. Restore the index file from a backup.");
+    }
+  }
+  const categories = [...new Set(records.flatMap((record) => record.category))].sort();
+  // Check the complete write set first, including README and case-insensitive collisions.
+  const claimed = new Set<string>();
+  function reserve(target: string, signature: RegExp): void {
+    const key = target.normalize("NFC").toLowerCase();
+    if (claimed.has(key) || (fs.existsSync(target) &&
+      (!fs.lstatSync(target).isFile() || !signature.test(fs.readFileSync(target, "utf8"))))) {
+      const reason = options.language === "de" ? "Namenskonflikt im Hörbuchkatalog" : "Audiobook catalog conflict";
+      throw new Error(reason + ": " + path.relative(catalogDir, target));
+    }
+    claimed.add(key);
+  }
+  reserve(path.join(catalogDir, "README.md"),
+    /^# Audiobook Library\r?\n\r?\n> Related-topic index for verified audiobook sources, topic clusters and book matches\.\r?\n/);
+  for (const category of categories) {
+    reserve(path.join(topicDir, slugify(category) + ".md"),
+      /^# Audiobooks: [^\n]+\r?\n\r?\n> Related-topic index connecting audiobooks with matching book notes and categories\.\r?\n/);
+  }
+  for (const record of records) {
+    reserve(path.join(catalogDir, audiobookCatalogFileName(record)),
+      /^---\r?\nkind: audiobook\r?\nbook-library-generated: true\r?\n/);
+  }
   fs.mkdirSync(catalogDir, { recursive: true });
   const bookLinks = Object.fromEntries(
     Object.entries(books.entries).map(([hash, record]) => [
@@ -565,9 +603,7 @@ export function writeAudiobookCatalog(
       "utf8"
     );
   }
-  const topicDir = path.join(catalogDir, "topics");
   fs.mkdirSync(topicDir, { recursive: true });
-  const categories = [...new Set(Object.values(index.entries).flatMap((record) => record.category))].sort();
   for (const category of categories) {
     const records = Object.values(index.entries).filter((record) => record.category.includes(category)).sort((a, b) => a.title.localeCompare(b.title));
     const body = [
@@ -582,7 +618,6 @@ export function writeAudiobookCatalog(
     ].join("\n");
     fs.writeFileSync(path.join(topicDir, slugify(category) + ".md"), body, "utf8");
   }
-  const records = Object.values(index.entries);
   const rootMoc = [
     "# Audiobook Library",
     "",
@@ -613,7 +648,7 @@ export function writeAudiobookCatalog(
     "",
   ].join("\n");
   fs.writeFileSync(path.join(catalogDir, "README.md"), rootMoc, "utf8");
-  fs.writeFileSync(path.join(catalogDir, ".book-library-audiobook-index.json"), JSON.stringify(index, null, 2) + "\n", "utf8");
+  fs.writeFileSync(indexFile, JSON.stringify(index, null, 2) + "\n", "utf8");
 }
 
 export function renderAudiobookRecord(

@@ -45,46 +45,59 @@ export class LibraryIndexer {
     this.abort = true;
   }
 
-  async scan(options: ScanOptions): Promise<{ index: BookIndex; added: number; updated: number; unmatched: string[] }> {
+  async scan(options: ScanOptions): Promise<{ index: BookIndex; added: number; updated: number; unmatched: string[]; limited: boolean }> {
     this.abort = false;
     const cachePath = path.join(options.catalogDir, ".book-library-cache.json");
     const cache = this.loadCache(cachePath);
     const indexPath = path.join(options.catalogDir, ".book-library-index.json");
     const previousIndex = this.loadIndex(indexPath);
-    const files = this.limitFiles(
-      this.collectFiles(options.libraryPath, options.includeExtensions),
-      options.maxFiles
-    );
+    const available = this.collectFiles(options.libraryPath, options.includeExtensions);
+    const files = this.limitFiles(available, options.maxFiles);
+    const limited = files.length < available.length;
+    if ((limited || !files.length) && (Object.keys(previousIndex.entries).length || Object.keys(cache.entries).length)) {
+      throw new Error(options.language === "de"
+        ? "Ordner leer oder Scanlimit erreicht. Prüfe den Quellordner. Der bisherige Index bleibt erhalten."
+        : "Empty folder or scan limit reached. Check the source folder. The existing index was kept.");
+    }
     const matched: Record<string, BookRecord> = {};
     const absoluteHashes = new Map<string, string>();
     let added = 0;
     let updated = 0;
     let metadataLookups = 0;
+    const metadataLimit = Math.max(0, options.maxMetadataLookups ?? 10);
     const unmatched: string[] = [];
 
     const total = files.length;
     for (let i = 0; i < files.length; i++) {
       if (this.abort) {
         this.hooks.onProgress?.({ scanned: i, total, current: files[i], status: "error", error: "aborted" });
-        break;
+        throw new Error("Scan cancelled");
       }
       const absolute = files[i];
       const stat = fs.statSync(absolute);
       const cached = cache.entries[absolute];
       const hash = sha256(fs.readFileSync(absolute));
-      const previousRecord = previousIndex.entries[hash];
+      let previousRecord = previousIndex.entries[hash];
       absoluteHashes.set(absolute, hash);
       let catalogFile: string;
       if (cached && cached.mtime === stat.mtimeMs && cached.size === stat.size && cached.hash === hash) {
         catalogFile = previousRecord
           ? this.catalogFilePath(options.catalogDir, previousRecord)
-          : cached.catalogFile;
+          : path.join(options.catalogDir, path.basename(cached.catalogFile));
         if (fs.existsSync(catalogFile)) {
-          const record = previousRecord
-            ? { ...previousRecord, mtime: stat.mtimeMs }
-            : this.readCatalogRecord(catalogFile, hash);
-          if (record) {
-            matched[record.hash] = record;
+          const record = previousRecord || this.readCatalogRecord(catalogFile, hash);
+          if (record && record.hash === hash) previousRecord = record;
+          const needsLookup = options.fetchMetadata && metadataLookups < metadataLimit &&
+            previousRecord?.source === "local" && !previousRecord.enrichmentState;
+          if (record && record.hash === hash && !needsLookup) {
+            // Generated notes deliberately omit the original file and its filesystem facts.
+            matched[hash] = {
+              ...record,
+              file: path.relative(options.libraryPath, absolute).split(path.sep).join("/"),
+              mtime: stat.mtimeMs,
+              size: stat.size,
+              ingested: record.ingested || new Date().toISOString(),
+            };
             this.hooks.onProgress?.({ scanned: i + 1, total, current: absolute, status: "running" });
             continue;
           }
@@ -103,7 +116,6 @@ export class LibraryIndexer {
       }
       let fetched: FetchedBookMetadata | null = null;
       let metadataAttempted = false;
-      const metadataLimit = Math.max(0, options.maxMetadataLookups ?? 10);
       if (options.fetchMetadata && metadataLookups < metadataLimit) {
         metadataLookups += 1;
         metadataAttempted = true;
@@ -126,6 +138,7 @@ export class LibraryIndexer {
       this.hooks.onProgress?.({ scanned: i + 1, total, current: absolute, status: "running" });
     }
 
+    if (this.abort) throw new Error("Scan cancelled");
     const index: BookIndex = {
       version: CATALOG_VERSION,
       generatedAt: new Date().toISOString(),
@@ -184,7 +197,7 @@ export class LibraryIndexer {
     fs.writeFileSync(indexPath, JSON.stringify(index, null, 2), "utf8");
 
     this.hooks.onProgress?.({ scanned: files.length, total, current: "", status: "done" });
-    return { index, added, updated, unmatched };
+    return { index, added, updated, unmatched, limited };
   }
 
   private collectFiles(libraryPath: string, extensions: string[]): string[] {
@@ -193,12 +206,7 @@ export class LibraryIndexer {
     const stack = [libraryPath];
     while (stack.length > 0) {
       const current = stack.pop()!;
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(current, { withFileTypes: true });
-      } catch {
-        continue;
-      }
+      const entries = fs.readdirSync(current, { withFileTypes: true });
       for (const entry of entries) {
         const absolute = path.join(current, entry.name);
         if (entry.isDirectory()) {
@@ -416,7 +424,8 @@ export class LibraryIndexer {
   private readCatalogRecord(catalogFile: string, expectedHash = ""): BookRecord | null {
     try {
       const text = fs.readFileSync(catalogFile, "utf8");
-      const m = text.match(/^---\n([\s\S]*?)\n---/);
+      if (!isBookLibraryOwnedMarkdown(text, "book")) return null;
+      const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
       if (!m) return null;
       const values: Record<string, string> = {};
       for (const line of m[1].split("\n")) {
@@ -470,7 +479,7 @@ export class LibraryIndexer {
   private loadCache(cachePath: string): IndexCache {
     try {
       const data = JSON.parse(fs.readFileSync(cachePath, "utf8")) as IndexCache;
-      if (data.version === CATALOG_VERSION) return data;
+      if (data.version === CATALOG_VERSION && isRecord(data.entries)) return data;
     } catch {
       // Cache fehlt oder ist beschädigt.
     }
