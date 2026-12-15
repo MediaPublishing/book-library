@@ -1,4 +1,5 @@
 """Run the packaged plugin in a disposable Obsidian desktop profile."""
+import csv
 import hashlib
 import json
 import os
@@ -65,6 +66,33 @@ def setup(root):
         audio.writeframes(bytes(32000))
 
 
+def confirm_fixture(root, process):
+    """Only the private Xvfb display of the hosted runner, never the user's screen."""
+    window = subprocess.check_output(
+        ["xdotool", "search", "--onlyvisible", "--pid", str(process.pid), "--name", ".*"],
+        text=True).splitlines()
+    for handle in window:
+        if subprocess.check_output(["xdotool", "getwindowpid", handle], text=True).strip() != str(process.pid):
+            continue
+        image = root / "dialog.png"
+        subprocess.run(["import", "-window", handle, str(image)], check=True)
+        tsv = subprocess.check_output(["tesseract", str(image), "stdout", "tsv"], text=True)
+        words = [row for row in csv.DictReader(tsv.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
+                 if row.get("text")]
+        text = " ".join(row["text"] for row in words)
+        label = "Trust author and enable plugins"
+        if "Do you trust the author of this vault?" not in text or text.count(label) != 1:
+            continue
+        button = next(row for i, row in enumerate(words)
+                      if " ".join(w["text"] for w in words[i:i+5]) == label)
+        x = int(button["left"]) + int(button["width"]) // 2
+        y = int(button["top"]) + int(button["height"]) // 2
+        subprocess.run(["xdotool", "mousemove", "--window", handle, str(x), str(y), "click", "1"], check=True)
+        print("Confirmed generated fixture in isolated display", flush=True)
+        return True
+    return False
+
+
 def launch(root, phase):
     env = {key: os.environ[key] for key in ("PATH", "TMPDIR", "LANG", "USER", "DISPLAY", "XAUTHORITY") if key in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"),
@@ -77,7 +105,13 @@ def launch(root, phase):
             deadline = time.monotonic() + 90
             progress = root / "step"
             last = ""
+            hosted = os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("BOOK_TEST_XVFB") == "1"
+            next_check = time.monotonic() + 5
             while not result.exists():
+                if hosted and not progress.exists() and time.monotonic() >= next_check:
+                    if confirm_fixture(root, process):
+                        hosted = False
+                    next_check = time.monotonic() + 5
                 if progress.exists() and (step := progress.read_text()) != last:
                     print(phase, step, flush=True)
                     last = step
