@@ -68,11 +68,11 @@ def setup(root):
 
 def confirm_fixture(root, process):
     """Only the private Xvfb display of the hosted runner, never the user's screen."""
-    window = subprocess.check_output(
-        ["xdotool", "search", "--onlyvisible", "--pid", str(process.pid), "--name", ".*"],
-        text=True).splitlines()
+    window = subprocess.run(
+        ["xdotool", "search", "--onlyvisible", "--pid", str(process.pid)],
+        text=True, stdout=subprocess.PIPE, check=False).stdout.splitlines()
     for handle in window:
-        if subprocess.check_output(["xdotool", "getwindowpid", handle], text=True).strip() != str(process.pid):
+        if subprocess.run(["xdotool", "getwindowpid", handle], text=True, stdout=subprocess.PIPE, check=False).stdout.strip() != str(process.pid):
             continue
         image = root / "dialog.png"
         subprocess.run(["import", "-window", handle, str(image)], check=True)
