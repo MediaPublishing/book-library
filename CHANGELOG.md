@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0 - 2026-12-14
 
 - Group byte-identical ebooks, list their locations and verify available copies before opening or converting grouped titles.
 - Start new libraries offline. Preserve existing metadata preferences and retained audiobook entries on rescan.

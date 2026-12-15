@@ -213,6 +213,8 @@ export interface ManualAudiobookInput {
 }
 
 export interface ScanOptions {
+  markdownRoot?: string;
+  vaultRoot?: string;
   libraryPath: string;
   catalogDir: string;
   coversDir: string;

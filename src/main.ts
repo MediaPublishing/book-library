@@ -519,6 +519,8 @@ export default class BookLibrary extends Plugin {
     let result: Awaited<ReturnType<LibraryIndexer["scan"]>>;
     try {
       result = await indexer.scan({
+        markdownRoot: this.resolveVaultPath(this.settings.markdownDir),
+        vaultRoot: this.resolveVaultPath("."),
         libraryPath,
         catalogDir,
         coversDir,

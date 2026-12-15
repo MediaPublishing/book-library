@@ -163,6 +163,7 @@ export function renderCatalogRecord(record: BookRecord, options: CatalogRenderOp
     `authorProfilePath: ${quote(record.authorProfilePath || "")}`,
     `authorSources: ${JSON.stringify(record.authorSources || [])}`,
     `description: ${quote(record.description || "")}`,
+    ...(record.markdownPath ? [`markdownPath: ${quote(record.markdownPath)}`] : []),
     `wikiPath: ${quote(record.wikiPath || "")}`,
     "---",
     "",

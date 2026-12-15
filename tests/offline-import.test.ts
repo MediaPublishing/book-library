@@ -66,6 +66,10 @@ describe("offline import through the registered plugin commands", () => {
     const [restored] = (await f.start()).plugin.getBooks();
     expect(readFileSync(personal, "utf8")).toBe("My notes");
     expect(restored.markdownPath).toBe("_books/B (2).md");
+    renameSync(f.index, f.index + ".saved");
+    const recovery = await f.start();
+    await recovery.run("scan-library");
+    expect(recovery.plugin.getBooks()[0].markdownPath).toBe(restored.markdownPath);
     expect(readFileSync(join(f.vault, restored.markdownPath), "utf8")).toContain("Kapitel Eins");
   });
 

@@ -1,4 +1,5 @@
 import * as fs from "fs";
+import { resolveContainedPath } from "./book-file";
 import * as path from "path";
 import { parseEpub, extractEpubCover } from "./epub";
 import { parsePdfMetadata } from "./pdf";
@@ -110,7 +111,7 @@ export class LibraryIndexer {
           ? this.catalogFilePath(options.catalogDir, previousRecord)
           : path.join(options.catalogDir, path.basename(cached.catalogFile));
         if (fs.existsSync(catalogFile)) {
-          const record = previousRecord || this.readCatalogRecord(catalogFile, hash);
+          const record = previousRecord || this.readCatalogRecord(catalogFile, hash, options);
           if (record && record.hash === hash) previousRecord = record;
           const needsLookup = options.fetchMetadata && metadataLookups < metadataLimit &&
             previousRecord?.source === "local" && !previousRecord.enrichmentState;
@@ -451,7 +452,7 @@ export class LibraryIndexer {
     fs.writeFileSync(catalogFile, content, "utf8");
   }
 
-  private readCatalogRecord(catalogFile: string, expectedHash = ""): BookRecord | null {
+  private readCatalogRecord(catalogFile: string, expectedHash: string, options: ScanOptions): BookRecord | null {
     try {
       const text = fs.readFileSync(catalogFile, "utf8");
       if (!isBookLibraryOwnedMarkdown(text, "book")) return null;
@@ -463,13 +464,24 @@ export class LibraryIndexer {
         if (idx > 0) values[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
       }
       const tags = parseStringArray(values["tags"] || "[]");
+      const candidate = unquote(values["markdownPath"] || "");
+      let markdownPath = "";
+      if (candidate && options.vaultRoot && options.markdownRoot && !path.isAbsolute(candidate) && /\.md$/i.test(candidate)) {
+        const target = resolveContainedPath(options.vaultRoot, candidate);
+        if (target && resolveContainedPath(options.markdownRoot, target) && fs.existsSync(target)
+          && fs.lstatSync(target).isFile() && resolveContainedPath(fs.realpathSync(options.vaultRoot), fs.realpathSync(target))
+          && resolveContainedPath(fs.realpathSync(options.markdownRoot), fs.realpathSync(target))) {
+          markdownPath = candidate;
+        }
+      }
+      const cover = text.match(/^!\[\[covers\/([a-f0-9]{64}\.(?:png|jpe?g|webp|gif))\|120\]\]$/im)?.[1] || "";
       return {
         hash: values["hash"] || expectedHash,
         file: values["file"] || "",
         format: (values["format"] || "other") as BookRecord["format"],
         size: Number(values["size"] || 0),
         mtime: 0,
-        cover: values["cover"] || "",
+        cover: cover && fs.existsSync(path.join(options.coversDir, cover)) ? cover : "",
         ingested: values["ingested"] || "",
         title: unquote(values["title"] || ""),
         author: unquote(values["author"] || ""),
@@ -497,7 +509,7 @@ export class LibraryIndexer {
         authorSources: normalizeAuthorSources(parseJsonArray<unknown>(values["authorSources"] || "[]")),
         related: [],
         wikiStatus: (values["wikiStatus"] || "none") as BookRecord["wikiStatus"],
-        markdownPath: unquote(values["markdownPath"] || ""),
+        markdownPath,
         wikiPath: unquote(values["wikiPath"] || ""),
         catalogPath: path.basename(catalogFile),
       };

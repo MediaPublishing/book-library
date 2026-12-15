@@ -44,7 +44,7 @@ Book Library verwandelt lokale EPUB-, PDF- und Audiobook-Ordner in eine durchsuc
 
 ### Installation
 
-1. Lade [Book Library 0.7.9](https://obsidian-book-library.pages.dev/download/book-library-0.7.9.zip) herunter.
+1. Lade [Book Library 0.8.0](https://obsidian-book-library.pages.dev/download/book-library-0.8.0.zip) herunter.
 2. Entpacke das ZIP.
 3. Kopiere `main.js`, `manifest.json` und `styles.css` nach:
 
@@ -116,7 +116,7 @@ Book Library turns local EPUB, PDF and audiobook folders into a searchable Obsid
 
 ### Installation
 
-1. Download [Book Library 0.7.9](https://obsidian-book-library.pages.dev/download/book-library-0.7.9.zip).
+1. Download [Book Library 0.8.0](https://obsidian-book-library.pages.dev/download/book-library-0.8.0.zip).
 2. Unzip the archive.
 3. Copy `main.js`, `manifest.json` and `styles.css` to:
 
@@ -183,6 +183,5 @@ Die CI führt dieselben Prüfungen bei jedem Push und Pull Request aus. Ein `v*`
 
 CI runs the same checks on every push and pull request. A `v*` tag starts the release pipeline and publishes `main.js`, `manifest.json` and `styles.css` individually, plus the matching ZIP and checksums.
 
-Lokaler Testbuild / Local test build: **0.8.0** ([ZIP](site/download/book-library-0.8.0.zip))<br>
-Aktuelle Version / Current release: **0.7.9**<br>
+Aktuelle Version / Current release: **0.8.0**<br>
 Lizenz / License: **MIT**
