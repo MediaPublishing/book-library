@@ -53,6 +53,8 @@ def setup(root):
     for folder in ["home/Library/Application Support", "audio", "empty", "vault/_books"]:
         (root / folder).mkdir(parents=True)
     (root / "home/Library/Application Support/obsidian").symlink_to(root / "profile")
+    (root / "home/.config").mkdir()
+    (root / "home/.config/obsidian").symlink_to(root / "profile")
     (vault / "_books/Archiv.md").write_text("Personal note")
     for folder, source in zip("ABC", "AAB"):
         target = root / "books" / folder
@@ -64,7 +66,7 @@ def setup(root):
 
 
 def launch(root, phase):
-    env = {key: os.environ[key] for key in ("PATH", "TMPDIR", "LANG", "USER") if key in os.environ}
+    env = {key: os.environ[key] for key in ("PATH", "TMPDIR", "LANG", "USER", "DISPLAY", "XAUTHORITY") if key in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"),
                BOOK_TEST_VAULT=str(root / "vault"), BOOK_TEST_PHASE=phase, BOOK_TEST_VERSION=VERSION)
     with subprocess.Popen([str(APP), f"--user-data-dir={root / 'profile'}", "--disable-gpu",
@@ -73,7 +75,12 @@ def launch(root, phase):
         try:
             result = root / (phase + ".json")
             deadline = time.monotonic() + 90
+            progress = root / "step"
+            last = ""
             while not result.exists():
+                if progress.exists() and (step := progress.read_text()) != last:
+                    print(phase, step, flush=True)
+                    last = step
                 require(process.poll() is None, "Obsidian exited before " + phase)
                 require(time.monotonic() < deadline, "Timeout in " + phase)
                 time.sleep(0.25)
@@ -86,6 +93,8 @@ def launch(root, phase):
                     process.wait(timeout=15)
                 except subprocess.TimeoutExpired:
                     process.kill()
+                    process.wait()
+            time.sleep(2)
 
 
 def sources(index):

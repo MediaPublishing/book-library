@@ -9,6 +9,7 @@ module.exports = class ReleaseTest extends Plugin {
     const vault = this.app.vault.adapter.getBasePath();
     if (vault !== process.env.BOOK_TEST_VAULT) return;
     const root = path.dirname(vault);
+    fs.writeFileSync(path.join(root, "step"), "driver loaded");
     const finish = result => fs.writeFileSync(path.join(root, process.env.BOOK_TEST_PHASE + ".json"), JSON.stringify(result));
     this.app.workspace.onLayoutReady(() => {
       this.test(vault, root).then(() => finish({ ok: true }), error => finish({ error: String(error) }));
@@ -30,7 +31,10 @@ module.exports = class ReleaseTest extends Plugin {
     const books = path.join(root, "books");
     verify(plugin.manifest.version === process.env.BOOK_TEST_VERSION && !plugin.settings.fetchMetadata &&
       plugin.settings.libraryPath === books && plugin.settings.audiobookLibraryPath === path.join(root, "audio"), "Unexpected settings");
-    const run = id => app.commands.commands["book-library:" + id].callback();
+    const run = id => {
+      fs.writeFileSync(path.join(root, "step"), id);
+      return app.commands.commands["book-library:" + id].callback();
+    };
     const index = path.join(vault, "_catalog/.book-library-index.json");
     await run("scan-library");
     await run("scan-audiobooks");
