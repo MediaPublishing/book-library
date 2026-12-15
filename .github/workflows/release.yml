@@ -1,19 +1,44 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  desktop:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned Obsidian Desktop and Pandoc
+        run: |
+          set -euo pipefail
+          command -v pandoc || brew install pandoc
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o Obsidian.dmg https://github.com/obsidianmd/obsidian-releases/releases/download/v1.13.7/Obsidian-1.13.7.dmg
+          echo '05daa54f5e1a4458f75da29f8faaa17e8e37ae16998432537f674c626db99bce  Obsidian.dmg' | shasum -a 256 -c -
+          hdiutil attach -readonly -nobrowse -mountpoint "$RUNNER_TEMP/obsidian-volume" Obsidian.dmg
+          ditto "$RUNNER_TEMP/obsidian-volume/Obsidian.app" "$RUNNER_TEMP/Obsidian.app"
+          hdiutil detach "$RUNNER_TEMP/obsidian-volume"
+      - name: Exercise packaged plugin in a temporary vault
+        run: OBSIDIAN_BIN="$RUNNER_TEMP/Obsidian.app/Contents/MacOS/Obsidian" python3 scripts/desktop-test/run.py
+
   verify-and-release:
+    needs: desktop
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

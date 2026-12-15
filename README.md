@@ -167,6 +167,18 @@ The next planned layer is an optional local vector index for passage-to-passage 
 
 ---
 
+## Obsidian Desktop-Test / Desktop test
+
+Vor jeder Veröffentlichung über einen v-Tag testet GitHub Actions das fertige ZIP in einem temporären macOS-Profil. Der Test prüft Import, Dubletten, Konvertierung, den Schutz eigener Notizen und die Wiederherstellung nach einem Neustart. Ein Fehler stoppt die Veröffentlichung. Der manuelle Start des Release-Workflows führt nur den Desktop-Test aus.
+
+Before publishing a v-tag, GitHub Actions tests the packaged ZIP in a temporary macOS profile. The check covers import, duplicates, conversion, personal notes and recovery after restart. A failure blocks publication. A manual run of the Release workflow runs the desktop test only.
+
+Lokal mit Obsidian Desktop und Pandoc auf macOS / Locally on macOS with Obsidian Desktop and Pandoc
+
+```bash
+python3 scripts/desktop-test/run.py
+```
+
 ## Entwicklung / Development
 
 ```bash
