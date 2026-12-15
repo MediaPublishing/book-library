@@ -183,5 +183,6 @@ Die CI führt dieselben Prüfungen bei jedem Push und Pull Request aus. Ein `v*`
 
 CI runs the same checks on every push and pull request. A `v*` tag starts the release pipeline and publishes `main.js`, `manifest.json` and `styles.css` individually, plus the matching ZIP and checksums.
 
+Lokaler Testbuild / Local test build: **0.8.0** ([ZIP](site/download/book-library-0.8.0.zip))<br>
 Aktuelle Version / Current release: **0.7.9**<br>
 Lizenz / License: **MIT**

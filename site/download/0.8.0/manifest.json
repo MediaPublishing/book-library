@@ -1,0 +1,10 @@
+{
+  "id": "book-library",
+  "name": "Book Library",
+  "version": "0.8.0",
+  "minAppVersion": "1.7.2",
+  "description": "Index books and audiobooks into a searchable local-first library with covers, synopses, source links, Markdown conversion, and optional AI topic wikis.",
+  "author": "Appsyl",
+  "authorUrl": "https://appsyl.com",
+  "isDesktopOnly": true
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+- Group byte-identical ebooks, list their locations and verify available copies before opening or converting grouped titles.
+- Start new libraries offline. Preserve existing metadata preferences and retained audiobook entries on rescan.
+- Protect existing indexes during interrupted or incomplete rescans and recover original file locations from the cache and generated notes.
+- Preserve existing Markdown when converting ebooks and keep detail actions readable in narrow windows.
+
 ## 0.7.9 - 2026-09-07
 
 ### Changed
