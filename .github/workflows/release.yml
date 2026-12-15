@@ -28,9 +28,20 @@ jobs:
           curl -fsSL --retry 3 -o obsidian.deb https://github.com/obsidianmd/obsidian-releases/releases/download/v1.13.7/obsidian_1.13.7_amd64.deb
           echo '17dc33b49cb3e785ecc27edd2ea0c79e40207798b554fd2886e36ebee7af9ae0  obsidian.deb' | sha256sum -c -
           sudo apt-get update -qq
-          sudo apt-get install -y ./obsidian.deb pandoc xvfb xauth
+          sudo apt-get install -y ./obsidian.deb pandoc xvfb xauth imagemagick tesseract-ocr
       - name: Exercise packaged plugin in a temporary vault
-        run: OBSIDIAN_BIN=/opt/Obsidian/obsidian xvfb-run -a python3 scripts/desktop-test/run.py
+        run: |
+          export OBSIDIAN_BIN=/opt/Obsidian/obsidian
+          xvfb-run -a bash -c '
+            python3 scripts/desktop-test/run.py &
+            test_pid=$!
+            sleep 15
+            if kill -0 "$test_pid" 2>/dev/null; then
+              import -window root "$RUNNER_TEMP/vault.png"
+              tesseract "$RUNNER_TEMP/vault.png" stdout
+            fi
+            wait "$test_pid"
+          '
 
   verify-and-release:
     needs: desktop
